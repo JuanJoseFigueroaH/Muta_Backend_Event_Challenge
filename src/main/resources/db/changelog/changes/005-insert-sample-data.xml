@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="015-insert-sample-data" author="muta">
+        <comment>Sample data for testing and demonstration</comment>
+
+        <insert tableName="licenses">
+            <column name="id" valueNumeric="1"/>
+            <column name="license_code" value="LIC-001"/>
+            <column name="company_name" value="EcoRecycle Corp"/>
+            <column name="is_active" valueBoolean="true"/>
+        </insert>
+
+        <insert tableName="licenses">
+            <column name="id" valueNumeric="2"/>
+            <column name="license_code" value="LIC-002"/>
+            <column name="company_name" value="Green Solutions Ltd"/>
+            <column name="is_active" valueBoolean="true"/>
+        </insert>
+
+        <insert tableName="warehouses">
+            <column name="id" valueNumeric="1"/>
+            <column name="warehouse_code" value="WH-001"/>
+            <column name="name" value="Central Warehouse"/>
+            <column name="address" value="123 Main St, City"/>
+            <column name="license_id" valueNumeric="1"/>
+            <column name="is_active" valueBoolean="true"/>
+        </insert>
+
+        <insert tableName="warehouses">
+            <column name="id" valueNumeric="2"/>
+            <column name="warehouse_code" value="WH-002"/>
+            <column name="name" value="North Warehouse"/>
+            <column name="address" value="456 North Ave, City"/>
+            <column name="license_id" valueNumeric="1"/>
+            <column name="is_active" valueBoolean="true"/>
+        </insert>
+
+        <insert tableName="warehouses">
+            <column name="id" valueNumeric="3"/>
+            <column name="warehouse_code" value="WH-003"/>
+            <column name="name" value="South Warehouse"/>
+            <column name="address" value="789 South Blvd, City"/>
+            <column name="license_id" valueNumeric="2"/>
+            <column name="is_active" valueBoolean="true"/>
+        </insert>
+
+        <insert tableName="materials">
+            <column name="id" valueNumeric="1"/>
+            <column name="material_code" value="MAT-PLASTIC"/>
+            <column name="name" value="Plastic PET"/>
+            <column name="unit_of_measure" value="KG"/>
+            <column name="description" value="Recyclable plastic bottles"/>
+        </insert>
+
+        <insert tableName="materials">
+            <column name="id" valueNumeric="2"/>
+            <column name="material_code" value="MAT-PAPER"/>
+            <column name="name" value="Cardboard"/>
+            <column name="unit_of_measure" value="KG"/>
+            <column name="description" value="Recyclable cardboard"/>
+        </insert>
+
+        <insert tableName="materials">
+            <column name="id" valueNumeric="3"/>
+            <column name="material_code" value="MAT-METAL"/>
+            <column name="name" value="Aluminum"/>
+            <column name="unit_of_measure" value="KG"/>
+            <column name="description" value="Recyclable aluminum cans"/>
+        </insert>
+
+        <insert tableName="suppliers">
+            <column name="id" valueNumeric="1"/>
+            <column name="supplier_code" value="SUP-001"/>
+            <column name="name" value="City Recycling Center"/>
+            <column name="contact_info" value="contact@cityrecycling.com"/>
+        </insert>
+
+        <insert tableName="suppliers">
+            <column name="id" valueNumeric="2"/>
+            <column name="supplier_code" value="SUP-002"/>
+            <column name="name" value="Municipal Collection"/>
+            <column name="contact_info" value="info@municipal.gov"/>
+        </insert>
+
+        <insert tableName="customers">
+            <column name="id" valueNumeric="1"/>
+            <column name="customer_code" value="CUST-001"/>
+            <column name="name" value="Manufacturing Inc"/>
+            <column name="contact_info" value="orders@manufacturing.com"/>
+        </insert>
+
+        <insert tableName="customers">
+            <column name="id" valueNumeric="2"/>
+            <column name="customer_code" value="CUST-002"/>
+            <column name="name" value="Export Trading Co"/>
+            <column name="contact_info" value="sales@exporttrading.com"/>
+        </insert>
+    </changeSet>
+
+</databaseChangeLog>

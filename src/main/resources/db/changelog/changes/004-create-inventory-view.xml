@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="012-create-inventory-calculation-function" author="muta">
+        <sql splitStatements="false">
+            CREATE OR REPLACE FUNCTION calculate_inventory(
+                p_license_id BIGINT DEFAULT NULL,
+                p_warehouse_id BIGINT DEFAULT NULL,
+                p_material_id BIGINT DEFAULT NULL
+            )
+            RETURNS TABLE (
+                license_id BIGINT,
+                warehouse_id BIGINT,
+                material_id BIGINT,
+                current_quantity DECIMAL(19,4)
+            ) AS $$
+            BEGIN
+                RETURN QUERY
+                WITH event_impacts AS (
+                    SELECT 
+                        oe.license_id,
+                        oe.warehouse_id,
+                        oe.material_id,
+                        CASE 
+                            WHEN oe.event_type = 'COLLECTION' THEN ce.collected_quantity
+                            WHEN oe.event_type = 'SALE' THEN -se.sold_quantity
+                            WHEN oe.event_type = 'ADJUSTMENT' AND ae.adjustment_type = 'IN' THEN ae.adjusted_quantity
+                            WHEN oe.event_type = 'ADJUSTMENT' AND ae.adjustment_type = 'OUT' THEN -ae.adjusted_quantity
+                            ELSE 0
+                        END as quantity_impact
+                    FROM operational_events oe
+                    LEFT JOIN collection_events ce ON oe.id = ce.id AND oe.event_type = 'COLLECTION'
+                    LEFT JOIN sale_events se ON oe.id = se.id AND oe.event_type = 'SALE'
+                    LEFT JOIN adjustment_events ae ON oe.id = ae.id AND oe.event_type = 'ADJUSTMENT'
+                    WHERE 
+                        (p_license_id IS NULL OR oe.license_id = p_license_id)
+                        AND (p_warehouse_id IS NULL OR oe.warehouse_id = p_warehouse_id)
+                        AND (p_material_id IS NULL OR oe.material_id = p_material_id)
+                ),
+                transfer_out_impacts AS (
+                    SELECT 
+                        oe.license_id,
+                        te.source_warehouse_id as warehouse_id,
+                        oe.material_id,
+                        -te.transferred_quantity as quantity_impact
+                    FROM operational_events oe
+                    INNER JOIN transfer_events te ON oe.id = te.id
+                    WHERE oe.event_type = 'TRANSFER'
+                        AND (p_license_id IS NULL OR oe.license_id = p_license_id)
+                        AND (p_warehouse_id IS NULL OR te.source_warehouse_id = p_warehouse_id)
+                        AND (p_material_id IS NULL OR oe.material_id = p_material_id)
+                ),
+                transfer_in_impacts AS (
+                    SELECT 
+                        oe.license_id,
+                        te.target_warehouse_id as warehouse_id,
+                        oe.material_id,
+                        te.transferred_quantity as quantity_impact
+                    FROM operational_events oe
+                    INNER JOIN transfer_events te ON oe.id = te.id
+                    WHERE oe.event_type = 'TRANSFER'
+                        AND (p_license_id IS NULL OR oe.license_id = p_license_id)
+                        AND (p_warehouse_id IS NULL OR te.target_warehouse_id = p_warehouse_id)
+                        AND (p_material_id IS NULL OR oe.material_id = p_material_id)
+                ),
+                all_impacts AS (
+                    SELECT * FROM event_impacts
+                    UNION ALL
+                    SELECT * FROM transfer_out_impacts
+                    UNION ALL
+                    SELECT * FROM transfer_in_impacts
+                )
+                SELECT 
+                    ai.license_id,
+                    ai.warehouse_id,
+                    ai.material_id,
+                    COALESCE(SUM(ai.quantity_impact), 0) as current_quantity
+                FROM all_impacts ai
+                GROUP BY ai.license_id, ai.warehouse_id, ai.material_id
+                HAVING SUM(ai.quantity_impact) != 0
+                ORDER BY ai.license_id, ai.warehouse_id, ai.material_id;
+            END;
+            $$ LANGUAGE plpgsql;
+        </sql>
+    </changeSet>
+
+    <changeSet id="013-create-inventory-materialized-view" author="muta">
+        <sql splitStatements="false">
+            CREATE MATERIALIZED VIEW mv_current_inventory AS
+            SELECT * FROM calculate_inventory(NULL, NULL, NULL);
+
+            CREATE UNIQUE INDEX idx_mv_inventory_pk 
+            ON mv_current_inventory(license_id, warehouse_id, material_id);
+
+            CREATE INDEX idx_mv_inventory_license 
+            ON mv_current_inventory(license_id);
+
+            CREATE INDEX idx_mv_inventory_warehouse 
+            ON mv_current_inventory(warehouse_id);
+        </sql>
+    </changeSet>
+
+    <changeSet id="014-create-audit-trigger" author="muta">
+        <sql splitStatements="false">
+            CREATE TABLE IF NOT EXISTS event_audit_log (
+                audit_id BIGSERIAL PRIMARY KEY,
+                event_id BIGINT NOT NULL,
+                event_type VARCHAR(50) NOT NULL,
+                operation VARCHAR(10) NOT NULL,
+                changed_by VARCHAR(100),
+                changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                old_data JSONB,
+                new_data JSONB
+            );
+
+            CREATE INDEX idx_audit_event_id ON event_audit_log(event_id);
+            CREATE INDEX idx_audit_changed_at ON event_audit_log(changed_at DESC);
+
+            CREATE OR REPLACE FUNCTION audit_operational_event()
+            RETURNS TRIGGER AS $$
+            BEGIN
+                IF (TG_OP = 'DELETE') THEN
+                    INSERT INTO event_audit_log(event_id, event_type, operation, old_data)
+                    VALUES (OLD.id, OLD.event_type, 'DELETE', row_to_json(OLD));
+                    RETURN OLD;
+                ELSIF (TG_OP = 'UPDATE') THEN
+                    INSERT INTO event_audit_log(event_id, event_type, operation, old_data, new_data)
+                    VALUES (NEW.id, NEW.event_type, 'UPDATE', row_to_json(OLD), row_to_json(NEW));
+                    RETURN NEW;
+                ELSIF (TG_OP = 'INSERT') THEN
+                    INSERT INTO event_audit_log(event_id, event_type, operation, new_data)
+                    VALUES (NEW.id, NEW.event_type, 'INSERT', row_to_json(NEW));
+                    RETURN NEW;
+                END IF;
+                RETURN NULL;
+            END;
+            $$ LANGUAGE plpgsql;
+
+            CREATE TRIGGER trg_audit_operational_events
+            AFTER INSERT OR UPDATE OR DELETE ON operational_events
+            FOR EACH ROW EXECUTE FUNCTION audit_operational_event();
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: muta-postgres
+    environment:
+      POSTGRES_DB: muta_events
+      POSTGRES_USER: muta_user
+      POSTGRES_PASSWORD: muta_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - muta-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muta_user -d muta_events"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  muta-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: muta-event-challenge
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/muta_events
+      SPRING_DATASOURCE_USERNAME: muta_user
+      SPRING_DATASOURCE_PASSWORD: muta_password
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/muta_events
+      SPRING_R2DBC_USERNAME: muta_user
+      SPRING_R2DBC_PASSWORD: muta_password
+      SPRING_LIQUIBASE_ENABLED: true
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - muta-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  muta-network:
+    driver: bridge

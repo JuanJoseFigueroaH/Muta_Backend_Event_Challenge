@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="011-create-performance-indexes" author="muta">
+        <comment>
+            Critical indexes for inventory calculation and event queries:
+            1. Composite index on (license_id, warehouse_id, material_id) - Primary inventory query
+            2. Index on event_timestamp - Time-based queries and ordering
+            3. Index on event_type - Type filtering
+            4. Index on license_id - License-based filtering
+            5. Covering index for inventory calculation
+        </comment>
+
+        <createIndex indexName="idx_events_inventory_lookup" tableName="operational_events">
+            <column name="license_id"/>
+            <column name="warehouse_id"/>
+            <column name="material_id"/>
+            <column name="event_type"/>
+        </createIndex>
+
+        <createIndex indexName="idx_events_timestamp" tableName="operational_events">
+            <column name="event_timestamp" descending="true"/>
+        </createIndex>
+
+        <createIndex indexName="idx_events_type" tableName="operational_events">
+            <column name="event_type"/>
+        </createIndex>
+
+        <createIndex indexName="idx_events_license" tableName="operational_events">
+            <column name="license_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_events_created_at" tableName="operational_events">
+            <column name="created_at" descending="true"/>
+        </createIndex>
+
+        <createIndex indexName="idx_warehouses_license" tableName="warehouses">
+            <column name="license_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_collection_supplier" tableName="collection_events">
+            <column name="supplier_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_transfer_source" tableName="transfer_events">
+            <column name="source_warehouse_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_transfer_target" tableName="transfer_events">
+            <column name="target_warehouse_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_sale_customer" tableName="sale_events">
+            <column name="customer_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

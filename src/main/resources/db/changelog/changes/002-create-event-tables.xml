@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="006-create-operational-events-table" author="muta">
+        <comment>
+            Base table for all operational events using JOINED inheritance strategy.
+            This provides:
+            - Strong type safety
+            - Normalized data (no NULL columns for unused fields)
+            - Efficient queries when filtering by type
+            - Easy to add new event types
+            Tradeoffs:
+            - Requires JOINs for polymorphic queries (acceptable for our use case)
+            - Slightly more complex schema than SINGLE_TABLE
+        </comment>
+        <createTable tableName="operational_events">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="event_type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="license_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_event_license" 
+                             references="licenses(id)"/>
+            </column>
+            <column name="warehouse_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_event_warehouse" 
+                             references="warehouses(id)"/>
+            </column>
+            <column name="material_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_event_material" 
+                             references="materials(id)"/>
+            </column>
+            <column name="event_timestamp" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT" defaultValue="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="007-create-collection-events-table" author="muta">
+        <createTable tableName="collection_events">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false" 
+                             foreignKeyName="fk_collection_event" 
+                             references="operational_events(id)" 
+                             deleteCascade="true"/>
+            </column>
+            <column name="supplier_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_collection_supplier" 
+                             references="suppliers(id)"/>
+            </column>
+            <column name="collected_quantity" type="DECIMAL(19,4)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="008-create-transfer-events-table" author="muta">
+        <createTable tableName="transfer_events">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false" 
+                             foreignKeyName="fk_transfer_event" 
+                             references="operational_events(id)" 
+                             deleteCascade="true"/>
+            </column>
+            <column name="source_warehouse_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_transfer_source" 
+                             references="warehouses(id)"/>
+            </column>
+            <column name="target_warehouse_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_transfer_target" 
+                             references="warehouses(id)"/>
+            </column>
+            <column name="transferred_quantity" type="DECIMAL(19,4)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="009-create-sale-events-table" author="muta">
+        <createTable tableName="sale_events">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false" 
+                             foreignKeyName="fk_sale_event" 
+                             references="operational_events(id)" 
+                             deleteCascade="true"/>
+            </column>
+            <column name="customer_id" type="BIGINT">
+                <constraints nullable="false" foreignKeyName="fk_sale_customer" 
+                             references="customers(id)"/>
+            </column>
+            <column name="sold_quantity" type="DECIMAL(19,4)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="unit_price" type="DECIMAL(19,4)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="010-create-adjustment-events-table" author="muta">
+        <createTable tableName="adjustment_events">
+            <column name="id" type="BIGINT">
+                <constraints primaryKey="true" nullable="false" 
+                             foreignKeyName="fk_adjustment_event" 
+                             references="operational_events(id)" 
+                             deleteCascade="true"/>
+            </column>
+            <column name="reason" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="adjusted_quantity" type="DECIMAL(19,4)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="adjustment_type" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="011-add-adjustment-type-check-constraint" author="muta">
+        <sql>
+            ALTER TABLE adjustment_events 
+            ADD CONSTRAINT chk_adjustment_type 
+            CHECK (adjustment_type IN ('IN', 'OUT'))
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>
